@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "id": "sample-clock-quote",
+  "name": "Clock & Daily Quote",
+  "description": "Clean minimal clock paired with a motivating daily quote.",
+  "kind": "fusion",
+  "size": {
+    "columns": 4,
+    "rows": 2
+  },
+  "style": {
+    "pack": "minimal",
+    "useWallpaperColors": false,
+    "backgroundColor": "#FF111827",
+    "surfaceColor": "#FF1F2937",
+    "accentColor": "#FF38BDF8",
+    "textColor": "#FFF8FAFC",
+    "secondaryTextColor": "#FFCBD5E1",
+    "cornerRadiusDp": 24,
+    "borderWidthDp": 1,
+    "borderColor": "#33FFFFFF"
+  },
+  "fusion": {
+    "layout": "row",
+    "modules": [
+      {
+        "id": "mod-clock",
+        "type": "clock",
+        "weight": 1.0,
+        "tapAction": {
+          "type": "open_module_app"
+        },
+        "config": {
+          "use24Hour": false,
+          "showDate": true,
+          "quote": "Small steps every day build big things."
+        }
+      }
+    ]
+  },
+  "assets": {}
+}

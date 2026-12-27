@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">WidgetVerse</string>
+    <string name="widget_name">WidgetVerse Studio</string>
+    <string name="widget_description">Custom fusion and free-form widgets from WidgetVerse.</string>
+    <string name="import_widget_file">Import .wvjson</string>
+    <string name="save_design">Save</string>
+    <string name="add_to_home_screen">Add to Home Screen</string>
+    <string name="export_and_share">Export &amp; Share</string>
+    <string name="sample_files">Sample Widget Files</string>
+    <string name="my_designs">My Designs</string>
+    <string name="preview_title">Widget Preview</string>
+</resources>

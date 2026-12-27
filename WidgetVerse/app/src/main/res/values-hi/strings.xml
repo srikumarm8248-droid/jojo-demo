@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">WidgetVerse</string>
+    <string name="widget_name">WidgetVerse स्टूडियो</string>
+    <string name="widget_description">WidgetVerse से कस्टम विजेट।</string>
+    <string name="import_widget_file">.wvjson आयात करें</string>
+    <string name="save_design">सहेजें</string>
+    <string name="add_to_home_screen">होम स्क्रीन पर जोड़ें</string>
+    <string name="export_and_share">निर्यात और साझा करें</string>
+    <string name="sample_files">नमूना विजेट फ़ाइलें</string>
+    <string name="my_designs">मेरे डिज़ाइन</string>
+    <string name="preview_title">विजेट पूर्वावलोकन</string>
+</resources>

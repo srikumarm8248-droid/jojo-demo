@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "id": "sample-battery-amoled",
+  "name": "AMOLED Battery Pulse",
+  "description": "Pure black AMOLED battery widget with charging status.",
+  "kind": "fusion",
+  "size": {
+    "columns": 2,
+    "rows": 2
+  },
+  "style": {
+    "pack": "amoled",
+    "useWallpaperColors": false,
+    "backgroundColor": "#FF000000",
+    "surfaceColor": "#FF0B0F17",
+    "accentColor": "#FF22C55E",
+    "textColor": "#FFFFFFFF",
+    "secondaryTextColor": "#FF94A3B8",
+    "cornerRadiusDp": 24,
+    "borderWidthDp": 1,
+    "borderColor": "#FF1E293B"
+  },
+  "fusion": {
+    "layout": "column",
+    "modules": [
+      {
+        "id": "mod-battery",
+        "type": "battery",
+        "weight": 1.0,
+        "tapAction": {
+          "type": "open_module_app"
+        },
+        "config": {
+          "showPercentage": true,
+          "showChargingStatus": true,
+          "showTemperature": false
+        }
+      }
+    ]
+  },
+  "assets": {}
+}

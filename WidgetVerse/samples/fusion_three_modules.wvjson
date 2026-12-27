@@ -1,0 +1,67 @@
+{
+  "formatVersion": 1,
+  "id": "sample-fusion-3-modules",
+  "name": "Morning Trio (Clock + Battery + To-Do)",
+  "description": "3-module fusion widget combining live clock, battery level, and offline to-do list.",
+  "kind": "fusion",
+  "size": {
+    "columns": 4,
+    "rows": 2
+  },
+  "style": {
+    "pack": "glass",
+    "useWallpaperColors": false,
+    "backgroundColor": "#E60F172A",
+    "surfaceColor": "#33FFFFFF",
+    "accentColor": "#FF818CF8",
+    "textColor": "#FFF8FAFC",
+    "secondaryTextColor": "#FFCBD5E1",
+    "cornerRadiusDp": 24,
+    "borderWidthDp": 1,
+    "borderColor": "#44FFFFFF"
+  },
+  "fusion": {
+    "layout": "row",
+    "modules": [
+      {
+        "id": "mod-clock",
+        "type": "clock",
+        "weight": 1.0,
+        "tapAction": {
+          "type": "open_module_app"
+        },
+        "config": {
+          "use24Hour": false,
+          "showDate": true,
+          "quote": ""
+        }
+      },
+      {
+        "id": "mod-battery",
+        "type": "battery",
+        "weight": 0.9,
+        "tapAction": {
+          "type": "open_module_app"
+        },
+        "config": {
+          "showPercentage": true,
+          "showChargingStatus": true,
+          "showTemperature": false
+        }
+      },
+      {
+        "id": "mod-todo",
+        "type": "todo",
+        "weight": 1.2,
+        "tapAction": {
+          "type": "open_widgetverse"
+        },
+        "config": {
+          "title": "Today",
+          "items": "Drink water\nShip WidgetVerse\nCall home"
+        }
+      }
+    ]
+  },
+  "assets": {}
+}

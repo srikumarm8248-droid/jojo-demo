@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">WidgetVerse</string>
+    <string name="widget_name">WidgetVerse ஸ்டுடியோ</string>
+    <string name="widget_description">WidgetVerse-இலிருந்து தனிப்பயன் விட்ஜெட்கள்.</string>
+    <string name="import_widget_file">.wvjson இறக்குமதி</string>
+    <string name="save_design">சேமி</string>
+    <string name="add_to_home_screen">முகப்புத் திரையில் சேர்</string>
+    <string name="export_and_share">ஏற்றுமதி &amp; பகிர்</string>
+    <string name="sample_files">மாதிரி விட்ஜெட் கோப்புகள்</string>
+    <string name="my_designs">என் வடிவமைப்புகள்</string>
+    <string name="preview_title">விட்ஜெட் முன்னோட்டம்</string>
+</resources>
