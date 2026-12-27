@@ -9,8 +9,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.BatteryManager
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -19,6 +21,8 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionStartActivity as actionStartIntentActivity
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -28,27 +32,34 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.widgetverse.app.MainActivity
+import com.widgetverse.app.R
+import com.widgetverse.app.data.WeatherCacheEntity
 import com.widgetverse.app.data.WidgetDatabase
 import com.widgetverse.app.file.WidgetFileValidator
 import com.widgetverse.app.model.FusionModule
 import com.widgetverse.app.model.WidgetFileDocument
+import com.widgetverse.app.weather.OpenMeteoClient
 import kotlinx.serialization.json.booleanOrNull
 import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class WidgetVerseGlanceReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WidgetVerseGlanceWidget()
@@ -65,12 +76,30 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
         val doc = entity?.let {
             try {
                 WidgetFileValidator.json.decodeFromString<WidgetFileDocument>(it.documentJson)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 null
             }
         }
 
         val batteryInfo = readBatteryInfo(context)
+
+        // Load or fetch weather for any weather module
+        val weatherMap = mutableMapOf<String, WeatherCacheEntity>()
+        doc?.fusion?.modules?.filter { it.type == "weather" }?.forEach { mod ->
+            val city = mod.config["city"]?.content?.ifBlank { "Bengaluru" } ?: "Bengaluru"
+            val unit = mod.config["unit"]?.content?.ifBlank { "C" } ?: "C"
+            val key = OpenMeteoClient.cacheKey(city, unit)
+            val cached = db.getWeather(key)
+            if (cached != null) {
+                weatherMap[key] = cached
+            } else {
+                val fresh = OpenMeteoClient.fetchWeather(city, unit)
+                if (fresh != null) {
+                    db.upsertWeather(fresh)
+                    weatherMap[key] = fresh
+                }
+            }
+        }
 
         provideContent {
             if (doc == null) {
@@ -90,7 +119,7 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                     )
                 }
             } else {
-                FusionWidgetContent(doc, batteryInfo)
+                FusionWidgetContent(context, doc, batteryInfo, weatherMap)
             }
         }
     }
@@ -128,7 +157,12 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun FusionWidgetContent(doc: WidgetFileDocument, battery: BatteryInfo) {
+    private fun FusionWidgetContent(
+        context: Context,
+        doc: WidgetFileDocument,
+        battery: BatteryInfo,
+        weatherMap: Map<String, WeatherCacheEntity>
+    ) {
         val bg = parseColorSafe(doc.style.backgroundColor, Color(0xFF111827))
         val surface = parseColorSafe(doc.style.surfaceColor, Color(0xFF1F2937))
         val accent = parseColorSafe(doc.style.accentColor, Color(0xFF38BDF8))
@@ -156,7 +190,7 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                                 .cornerRadius(16.dp)
                                 .padding(10.dp)
                         ) {
-                            FusionModuleView(mod, battery, accent, textPrimary, textSecondary)
+                            FusionModuleView(context, doc, mod, battery, weatherMap, accent, textPrimary, textSecondary)
                         }
                         if (index < modules.lastIndex) {
                             Spacer(modifier = GlanceModifier.height(8.dp))
@@ -174,7 +208,7 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                                 .cornerRadius(16.dp)
                                 .padding(10.dp)
                         ) {
-                            FusionModuleView(mod, battery, accent, textPrimary, textSecondary)
+                            FusionModuleView(context, doc, mod, battery, weatherMap, accent, textPrimary, textSecondary)
                         }
                         if (index < modules.lastIndex) {
                             Spacer(modifier = GlanceModifier.width(8.dp))
@@ -187,8 +221,11 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
 
     @Composable
     private fun FusionModuleView(
+        context: Context,
+        doc: WidgetFileDocument,
         module: FusionModule,
         battery: BatteryInfo,
+        weatherMap: Map<String, WeatherCacheEntity>,
         accent: Color,
         textPrimary: Color,
         textSecondary: Color
@@ -198,23 +235,24 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                 val use24 = module.config["use24Hour"]?.booleanOrNull ?: false
                 val showDate = module.config["showDate"]?.booleanOrNull ?: true
                 val quote = module.config["quote"]?.content.orEmpty()
-                val timePattern = if (use24) "HH:mm" else "h:mm a"
-                val now = Date()
-                val timeStr = SimpleDateFormat(timePattern, Locale.getDefault()).format(now)
-                val dateStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
+                val dateStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+
+                val clockRv = RemoteViews(context.packageName, R.layout.widget_text_clock).apply {
+                    setTextColor(R.id.widget_text_clock, textPrimary.toArgb())
+                    if (use24) {
+                        setCharSequence(R.id.widget_text_clock, "setFormat12Hour", "HH:mm")
+                        setCharSequence(R.id.widget_text_clock, "setFormat24Hour", "HH:mm")
+                    } else {
+                        setCharSequence(R.id.widget_text_clock, "setFormat12Hour", "h:mm a")
+                        setCharSequence(R.id.widget_text_clock, "setFormat24Hour", "h:mm a")
+                    }
+                }
 
                 Column(
                     modifier = GlanceModifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = timeStr,
-                        style = TextStyle(
-                            color = ColorProvider(textPrimary),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                    AndroidRemoteViews(clockRv)
                     if (showDate) {
                         Text(
                             text = dateStr,
@@ -229,6 +267,40 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                             style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
                         )
                     }
+                }
+            }
+
+            "weather" -> {
+                val city = module.config["city"]?.content?.ifBlank { "Bengaluru" } ?: "Bengaluru"
+                val unit = module.config["unit"]?.content?.ifBlank { "C" } ?: "C"
+                val cached = weatherMap[OpenMeteoClient.cacheKey(city, unit)]
+
+                Column(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = (cached?.city ?: city).uppercase(Locale.getDefault()),
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(accent),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = if (cached != null) "${cached.temperature.roundToInt()}°${cached.unit}" else "--°$unit",
+                        style = TextStyle(
+                            color = ColorProvider(textPrimary),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = cached?.conditionText ?: "Offline — tap to sync",
+                        maxLines = 1,
+                        style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
+                    )
                 }
             }
 
@@ -257,6 +329,125 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                         text = if (battery.isCharging) "Charging" else "On battery",
                         style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
                     )
+                }
+            }
+
+            "app_shortcuts" -> {
+                val pkgs = module.config["packages"]?.content.orEmpty()
+                    .split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .take(4)
+
+                Column(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "SHORTCUTS",
+                        style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    if (pkgs.isEmpty()) {
+                        Text(
+                            text = "No apps configured",
+                            style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
+                        )
+                    } else {
+                        pkgs.forEach { pkg ->
+                            val pm = context.packageManager
+                            val label = try {
+                                val appInfo = pm.getApplicationInfo(pkg, 0)
+                                pm.getApplicationLabel(appInfo).toString()
+                            } catch (_: Exception) {
+                                pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                            }
+                            val launchIntent = pm.getLaunchIntentForPackage(pkg)
+                            val rowModifier = if (launchIntent != null) {
+                                GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
+                                    .clickable(actionStartIntentActivity(launchIntent))
+                            } else {
+                                GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
+                            }
+                            Box(modifier = rowModifier) {
+                                Text(
+                                    text = "▸ $label",
+                                    maxLines = 1,
+                                    style = TextStyle(color = ColorProvider(textPrimary), fontSize = 11.sp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            "greeting" -> {
+                val name = module.config["name"]?.content.orEmpty()
+                val customMsg = module.config["message"]?.content.orEmpty()
+                val assetId = module.config["assetId"]?.content.orEmpty()
+                val photoBitmap = decodeAssetBitmap(doc, assetId)
+                val greetingText = buildTimeGreeting(name)
+
+                Row(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (photoBitmap != null) {
+                        Image(
+                            provider = ImageProvider(photoBitmap),
+                            contentDescription = "Greeting photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = GlanceModifier.size(44.dp).cornerRadius(22.dp)
+                        )
+                        Spacer(modifier = GlanceModifier.width(8.dp))
+                    }
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        Text(
+                            text = greetingText,
+                            maxLines = 2,
+                            style = TextStyle(
+                                color = ColorProvider(textPrimary),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        if (customMsg.isNotBlank()) {
+                            Text(
+                                text = customMsg,
+                                maxLines = 2,
+                                style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            "photos" -> {
+                val assetId = module.config["assetId"]?.content.orEmpty()
+                val caption = module.config["caption"]?.content.orEmpty()
+                val photoBitmap = decodeAssetBitmap(doc, assetId)
+                Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    if (photoBitmap != null) {
+                        Image(
+                            provider = ImageProvider(photoBitmap),
+                            contentDescription = caption.ifBlank { "Photo" },
+                            contentScale = ContentScale.Crop,
+                            modifier = GlanceModifier.defaultWeight().fillMaxWidth().cornerRadius(12.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "No photo embedded",
+                            style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
+                        )
+                    }
+                    if (caption.isNotBlank()) {
+                        Spacer(modifier = GlanceModifier.height(4.dp))
+                        Text(
+                            text = caption,
+                            maxLines = 1,
+                            style = TextStyle(color = ColorProvider(textPrimary), fontSize = 11.sp)
+                        )
+                    }
                 }
             }
 
@@ -302,21 +493,50 @@ class WidgetVerseGlanceWidget : GlanceAppWidget() {
                 }
             }
 
-            else -> {
-                Column(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = module.type.replace('_', ' ').uppercase(Locale.getDefault()),
-                        style = TextStyle(color = ColorProvider(accent), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = "Ready in WidgetVerse",
-                        style = TextStyle(color = ColorProvider(textSecondary), fontSize = 11.sp)
-                    )
+            "music" -> {
+                Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("MUSIC", style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    Text("Tap to open player", style = TextStyle(color = ColorProvider(textPrimary), fontSize = 12.sp))
                 }
             }
+
+            "calendar" -> {
+                val today = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
+                Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("CALENDAR", style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    Text(today, style = TextStyle(color = ColorProvider(textPrimary), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+
+            "step_count" -> {
+                val goal = module.config["dailyGoal"]?.content ?: "8000"
+                Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("STEPS", style = TextStyle(color = ColorProvider(accent), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    Text("Goal: $goal", style = TextStyle(color = ColorProvider(textPrimary), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+        }
+    }
+
+    private fun buildTimeGreeting(name: String): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val base = when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..20 -> "Good evening"
+            else -> "Good night"
+        }
+        return if (name.isBlank()) base else "$base, $name"
+    }
+
+    private fun decodeAssetBitmap(doc: WidgetFileDocument, assetId: String): Bitmap? {
+        if (assetId.isBlank()) return null
+        val asset = doc.assets[assetId] ?: return null
+        return try {
+            val bytes = Base64.getDecoder().decode(asset.dataBase64.trim())
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
         }
     }
 

@@ -14,8 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Save
@@ -28,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -200,6 +202,7 @@ fun WidgetVerseScreen(
 
     pendingPreview?.let { preview ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val activeDoc = preview.activeDocument
         ModalBottomSheet(
             onDismissRequest = { viewModel.dismissPreview() },
             sheetState = sheetState
@@ -211,21 +214,38 @@ fun WidgetVerseScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (preview.widgets.size > 1) {
+                    Text(
+                        text = preview.bundleName?.ifBlank { null } ?: "Widget Pack (${preview.widgets.size} widgets)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(preview.widgets) { idx, w ->
+                            FilterChip(
+                                selected = idx == preview.selectedIndex,
+                                onClick = { viewModel.selectPreviewIndex(idx) },
+                                label = { Text("${idx + 1}. ${w.name}", maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+
                 Text(
-                    text = preview.document.name,
+                    text = activeDoc.name,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${preview.sourceLabel} • ${preview.document.kind.uppercase()} • ${preview.document.size.columns}x${preview.document.size.rows} • ${preview.document.style.pack}",
+                    text = "${preview.sourceLabel} • ${activeDoc.kind.uppercase()} • ${activeDoc.size.columns}x${activeDoc.size.rows} • ${activeDoc.style.pack}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                preview.document.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                activeDoc.description?.takeIf { it.isNotBlank() }?.let { desc ->
                     Text(text = desc, style = MaterialTheme.typography.bodyMedium)
                 }
 
-                WidgetPreviewCard(document = preview.document)
+                WidgetPreviewCard(document = activeDoc)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -240,7 +260,10 @@ fun WidgetVerseScreen(
                     ) {
                         Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.save_design))
+                        Text(
+                            if (preview.widgets.size > 1) "Save All (${preview.widgets.size})"
+                            else stringResource(R.string.save_design)
+                        )
                     }
                     Button(
                         onClick = {
@@ -249,7 +272,7 @@ fun WidgetVerseScreen(
                         },
                         modifier = Modifier.weight(1.3f)
                     ) {
-                        Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.add_to_home_screen))
                     }
@@ -339,7 +362,7 @@ private fun SavedDesignCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(onClick = onPin, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Add", maxLines = 1)
                 }

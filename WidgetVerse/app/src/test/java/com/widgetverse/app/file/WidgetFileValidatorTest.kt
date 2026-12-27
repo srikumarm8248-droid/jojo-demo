@@ -49,7 +49,7 @@ class WidgetFileValidatorTest {
     }
 
     @Test
-    fun freeformWithValidPngAsset_isValid() {
+    fun multiWidgetBundleWithWeatherShortcutsAndGreeting_isValid() {
         val tinyPng = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
             0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
@@ -58,34 +58,49 @@ class WidgetFileValidatorTest {
         val json = """
             {
               "formatVersion": 1,
-              "name": "Photo Card",
-              "kind": "freeform",
-              "size": { "columns": 2, "rows": 2 },
-              "style": { "pack": "minimal" },
-              "freeform": {
-                "layers": [
-                  {
-                    "id": "img1",
-                    "type": "image",
-                    "x": 0.1,
-                    "y": 0.1,
-                    "width": 0.8,
-                    "height": 0.8,
-                    "assetId": "bg"
+              "bundleName": "Daily Pack",
+              "widgets": [
+                {
+                  "name": "Weather + Shortcuts",
+                  "kind": "fusion",
+                  "size": { "columns": 4, "rows": 2 },
+                  "style": { "pack": "glass" },
+                  "fusion": {
+                    "layout": "row",
+                    "modules": [
+                      { "id": "w1", "type": "weather", "config": { "city": "Chennai", "unit": "C" } },
+                      { "id": "s1", "type": "app_shortcuts", "config": { "packages": "com.whatsapp,com.android.chrome" } }
+                    ]
                   }
-                ]
-              },
+                },
+                {
+                  "name": "Greeting Photo",
+                  "kind": "fusion",
+                  "size": { "columns": 4, "rows": 2 },
+                  "style": { "pack": "minimal" },
+                  "fusion": {
+                    "layout": "row",
+                    "modules": [
+                      { "id": "g1", "type": "greeting", "config": { "name": "Amber", "message": "Have a great day", "assetId": "avatar" } }
+                    ]
+                  }
+                }
+              ],
               "assets": {
-                "bg": { "mimeType": "image/png", "dataBase64": "$b64" }
+                "avatar": { "mimeType": "image/png", "dataBase64": "$b64" }
               }
             }
         """.trimIndent()
         val result = WidgetFileValidator.validateJsonString(json)
         assertTrue("Expected valid, got $result", result is ValidationResult.Valid)
+        val valid = result as ValidationResult.Valid
+        assertEquals(2, valid.widgets.size)
+        assertEquals("Daily Pack", valid.bundleName)
+        assertTrue(valid.widgets[1].assets.containsKey("avatar"))
     }
 
     @Test
-    fun rejectsUnsupportedFormatVersion() {
+    fun rejectsUnsupportedFormatVersion_withExactField() {
         val json = """
             {
               "formatVersion": 99,
@@ -96,8 +111,62 @@ class WidgetFileValidatorTest {
               "fusion": { "layout": "row", "modules": [ { "id": "m1", "type": "clock" } ] }
             }
         """.trimIndent()
-        val result = WidgetFileValidator.validateJsonString(json)
-        assertTrue(result is ValidationResult.Invalid)
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue(result.userMessage.contains("formatVersion"))
+    }
+
+    @Test
+    fun rejectsInvalidWeatherUnit_withExactField() {
+        val json = """
+            {
+              "formatVersion": 1,
+              "name": "Bad Weather",
+              "kind": "fusion",
+              "size": { "columns": 2, "rows": 2 },
+              "style": { "pack": "minimal" },
+              "fusion": {
+                "layout": "row",
+                "modules": [
+                  { "id": "w1", "type": "weather", "config": { "city": "Delhi", "unit": "K" } }
+                ]
+              }
+            }
+        """.trimIndent()
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue("Got: ${result.userMessage}", result.userMessage.contains("fusion.modules[0].config.unit"))
+    }
+
+    @Test
+    fun rejectsInvalidColor_withExactField() {
+        val json = """
+            {
+              "formatVersion": 1,
+              "name": "Bad Color",
+              "kind": "fusion",
+              "size": { "columns": 2, "rows": 2 },
+              "style": { "pack": "minimal", "backgroundColor": "red" },
+              "fusion": { "layout": "row", "modules": [ { "id": "m1", "type": "clock" } ] }
+            }
+        """.trimIndent()
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue("Got: ${result.userMessage}", result.userMessage.contains("style.backgroundColor"))
+    }
+
+    @Test
+    fun rejectsUnknownField_withFieldName() {
+        val json = """
+            {
+              "formatVersion": 1,
+              "name": "Unknown Key",
+              "bogusField": true,
+              "kind": "fusion",
+              "size": { "columns": 2, "rows": 2 },
+              "style": { "pack": "minimal" },
+              "fusion": { "layout": "row", "modules": [ { "id": "m1", "type": "clock" } ] }
+            }
+        """.trimIndent()
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue("Got: ${result.userMessage}", result.userMessage.contains("bogusField"))
     }
 
     @Test
@@ -133,8 +202,8 @@ class WidgetFileValidatorTest {
               }
             }
         """.trimIndent()
-        val result = WidgetFileValidator.validateJsonString(json)
-        assertTrue(result is ValidationResult.Invalid)
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue(result.userMessage.contains("fusion.modules"))
     }
 
     @Test
@@ -149,8 +218,8 @@ class WidgetFileValidatorTest {
               "fusion": { "layout": "row", "modules": [ { "id": "m1", "type": "clock" } ] }
             }
         """.trimIndent()
-        val result = WidgetFileValidator.validateJsonString(json)
-        assertTrue(result is ValidationResult.Invalid)
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue(result.userMessage.contains("name"))
     }
 
     @Test
@@ -173,7 +242,7 @@ class WidgetFileValidatorTest {
               }
             }
         """.trimIndent()
-        val result = WidgetFileValidator.validateJsonString(json)
-        assertTrue(result is ValidationResult.Invalid)
+        val result = WidgetFileValidator.validateJsonString(json) as ValidationResult.Invalid
+        assertTrue(result.userMessage.contains("assets['bad']"))
     }
 }

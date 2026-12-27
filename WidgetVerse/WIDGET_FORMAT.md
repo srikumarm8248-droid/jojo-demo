@@ -1,229 +1,161 @@
 # WidgetVerse File Format Specification (`.wvjson`)
 
-**Format Version:** `1`  
+**Format Version:** `1` (`WidgetLimits.SUPPORTED_FORMAT_VERSION`)  
 **File Extension:** `.wvjson`  
 **MIME Types:** `application/vnd.widgetverse+json`, `application/json`  
-**Encoding:** UTF-8 JSON  
+**Encoding:** UTF-8 JSON (strict schema: `ignoreUnknownKeys = false`, unknown fields are rejected)
 
-`.wvjson` is a **pure data** format for sharing, importing, and exporting WidgetVerse widget designs. It contains **no executable code, no scripts, and no arbitrary URIs**.
+`.wvjson` is a **pure data** format. It contains no executable code, no scripts, and no arbitrary URIs (`javascript:`, `file:`, `content:`, `intent:`, `data:text/html`, and `<script` are rejected).
 
 ---
 
-## 1. Hard Limits & Validation Rules
+## 1. Hard Limits & Allowed Values (`WidgetLimits`)
 
-Every `.wvjson` file is validated before preview or import. Files that break these rules are rejected with a clear, user-friendly error message:
-
-| Rule | Limit |
+| Rule / Field | Exact Constraint |
 | :--- | :--- |
-| Max file size | **2 MB** (`2,097,152` bytes) |
-| `formatVersion` | Must be `1` (integer) |
-| `kind` | Must be `"fusion"` or `"freeform"` |
-| `name` | Required, non-empty, max **80** characters |
-| `description` | Optional, max **240** characters |
-| `size.columns` | Integer `1..6` (typical: `2` or `4`) |
-| `size.rows` | Integer `1..6` (typical: `2` or `4`) |
-| `style.pack` | `"match_phone"`, `"minimal"`, `"glass"`, `"neon"`, `"amoled"`, or `"retro"` |
-| `fusion.modules` | Required when `kind == "fusion"`; **1 to 3** modules |
-| `freeform.layers` | Required when `kind == "freeform"`; **1 to 50** layers |
-| `assets` | Optional map; max **10** images; each decoded image max **512 KB** |
-| Allowed image MIME types | `"image/png"`, `"image/jpeg"`, `"image/webp"` |
-| Color format | Hex string `#RRGGBB` or `#AARRGGBB` |
-| Text fields | Max **500** characters |
-| Tap actions | Declarative only (`"none"`, `"open_module_app"`, `"open_app_package"`, `"open_widgetverse"`) |
+| Max total file size | `2,097,152` bytes (2 MB) |
+| `formatVersion` | Must be `1` |
+| `widgets` (bundle mode) | `1..10` widgets per file |
+| `kind` | `"fusion"` or `"freeform"` |
+| `name` | Required, non-blank, `1..80` chars |
+| `description` | Optional, max `240` chars |
+| `id` | Optional, max `80` chars |
+| `size.columns` / `size.rows` | Integer `1..6` |
+| `style.pack` | `"match_phone"`, `"minimal"`, `"glass"`, `"neon"`, `"amoled"`, `"retro"` |
+| Style & layer colors | `#RRGGBB` or `#AARRGGBB` |
+| `style.cornerRadiusDp` | `0..40` |
+| `style.borderWidthDp` | `0..6` |
+| `fusion.layout` | `"row"`, `"column"`, `"grid"` |
+| `fusion.modules` | `1..3` modules per widget |
+| `fusion.modules[].weight` | `0.25..4.0` |
+| `freeform.layers` | `1..50` layers per widget |
+| `freeform.layers[].x` / `y` | `0.0..1.0` |
+| `freeform.layers[].width` / `height` | `0.02..1.0` |
+| `freeform.layers[].rotation` | `-360.0..360.0` |
+| `freeform.layers[].opacity` | `0.0..1.0` |
+| `freeform.layers[].zIndex` | `0..1000` |
+| `assets` | Max `10` images per widget; each decoded image `1..524,288` bytes (512 KB) |
+| `assets[].mimeType` | `"image/png"`, `"image/jpeg"`, `"image/webp"` (magic bytes verified) |
+| Text / config string values | Max `500` chars |
 
 ---
 
-## 2. Top-Level Structure
+## 2. Two Supported File Layouts
+
+### A. Single-Widget File (v1, backward-compatible)
 
 ```json
 {
   "formatVersion": 1,
-  "id": "optional-uuid-or-slug",
+  "id": "optional-id",
   "name": "Morning Focus",
-  "description": "Clock, weather, and daily to-do in one 4x2 widget.",
+  "description": "Optional description",
   "kind": "fusion",
-  "size": {
-    "columns": 4,
-    "rows": 2
-  },
-  "style": {
-    "pack": "glass",
-    "useWallpaperColors": false,
-    "backgroundColor": "#CC1A1D26",
-    "surfaceColor": "#33FFFFFF",
-    "accentColor": "#7DD3FC",
-    "textColor": "#F8FAFC",
-    "secondaryTextColor": "#CBD5E1",
-    "cornerRadiusDp": 24,
-    "borderWidthDp": 1,
-    "borderColor": "#44FFFFFF"
-  },
-  "fusion": {
-    "layout": "row",
-    "modules": []
-  },
-  "freeform": null,
+  "size": { "columns": 4, "rows": 2 },
+  "style": { "pack": "minimal" },
+  "fusion": { "layout": "row", "modules": [] },
   "assets": {}
 }
 ```
 
-### Top-Level Fields
+### B. Multi-Widget Bundle File (v1)
 
-| Field | Type | Required | Description |
-| :--- | :--- | :--- | :--- |
-| `formatVersion` | `int` | Yes | Must be `1`. |
-| `id` | `string` | No | Optional identifier. A new local ID is generated on import if needed. |
-| `name` | `string` | Yes | Display name of the widget (1–80 chars). |
-| `description` | `string` | No | Short description (max 240 chars). |
-| `kind` | `string` | Yes | `"fusion"` or `"freeform"`. |
-| `size` | `object` | Yes | `{ "columns": 1..6, "rows": 1..6 }`. |
-| `style` | `object` | Yes | Visual theme and color overrides. |
-| `fusion` | `object` | If `kind == "fusion"` | Fusion widget configuration (1–3 modules). |
-| `freeform` | `object` | If `kind == "freeform"` | Free-form canvas configuration (1–50 layers). |
-| `assets` | `object` | No | Embedded Base64 images keyed by `assetId`. |
+Put multiple widgets in `widgets` (up to 10) and optionally share `assets` at the top level:
+
+```json
+{
+  "formatVersion": 1,
+  "bundleName": "Amber Home Pack",
+  "widgets": [
+    {
+      "name": "Clock & Weather",
+      "kind": "fusion",
+      "size": { "columns": 4, "rows": 2 },
+      "style": { "pack": "glass" },
+      "fusion": {
+        "layout": "row",
+        "modules": [
+          { "id": "m1", "type": "clock", "config": { "use24Hour": false, "showDate": true } },
+          { "id": "m2", "type": "weather", "config": { "city": "Bengaluru", "unit": "C" } }
+        ]
+      }
+    },
+    {
+      "name": "Greeting Card",
+      "kind": "fusion",
+      "size": { "columns": 4, "rows": 2 },
+      "style": { "pack": "minimal" },
+      "fusion": {
+        "layout": "row",
+        "modules": [
+          {
+            "id": "m3",
+            "type": "greeting",
+            "config": { "name": "Amber", "message": "Make today count.", "assetId": "avatar" }
+          }
+        ]
+      }
+    }
+  ],
+  "assets": {
+    "avatar": { "mimeType": "image/png", "dataBase64": "..." }
+  }
+}
+```
 
 ---
 
 ## 3. Style Object (`style`)
 
-| Field | Type | Default | Description |
+| Field | Type | Default | Allowed / Notes |
 | :--- | :--- | :--- | :--- |
 | `pack` | `string` | `"minimal"` | `"match_phone"`, `"minimal"`, `"glass"`, `"neon"`, `"amoled"`, `"retro"` |
-| `useWallpaperColors` | `boolean` | `false` | When `true`, uses Material You / wallpaper colors on the device. |
-| `backgroundColor` | `string` | Pack default | `#RRGGBB` or `#AARRGGBB` |
-| `surfaceColor` | `string` | Pack default | `#RRGGBB` or `#AARRGGBB` |
-| `accentColor` | `string` | Pack default | `#RRGGBB` or `#AARRGGBB` |
-| `textColor` | `string` | Pack default | `#RRGGBB` or `#AARRGGBB` |
-| `secondaryTextColor` | `string` | Pack default | `#RRGGBB` or `#AARRGGBB` |
+| `useWallpaperColors` | `boolean` | `false` | Uses Material You / wallpaper colors when `true` |
+| `backgroundColor` | `string` | `"#FF111827"` | `#RRGGBB` or `#AARRGGBB` |
+| `surfaceColor` | `string` | `"#FF1F2937"` | `#RRGGBB` or `#AARRGGBB` |
+| `accentColor` | `string` | `"#FF38BDF8"` | `#RRGGBB` or `#AARRGGBB` |
+| `textColor` | `string` | `"#FFF8FAFC"` | `#RRGGBB` or `#AARRGGBB` |
+| `secondaryTextColor` | `string` | `"#FFCBD5E1"` | `#RRGGBB` or `#AARRGGBB` |
 | `cornerRadiusDp` | `int` | `24` | `0..40` |
 | `borderWidthDp` | `int` | `1` | `0..6` |
-| `borderColor` | `string` | `"#00000000"` | `#RRGGBB` or `#AARRGGBB` |
+| `borderColor` | `string` | `"#33FFFFFF"` | `#RRGGBB` or `#AARRGGBB` |
 
 ---
 
-## 4. Fusion Widgets (`fusion`)
+## 4. Fusion Modules (`fusion.modules[]`)
 
-A fusion widget combines **1 to 3** modules in a single widget.
+Allowed `type` values (11 total):
+`"clock"`, `"weather"`, `"battery"`, `"music"`, `"calendar"`, `"app_shortcuts"`, `"greeting"`, `"notes"`, `"todo"`, `"photos"`, `"step_count"`
 
-```json
-"fusion": {
-  "layout": "row",
-  "modules": [
-    {
-      "id": "mod-clock",
-      "type": "clock",
-      "weight": 1,
-      "tapAction": { "type": "open_module_app" },
-      "config": {
-        "showSeconds": false,
-        "use24Hour": false,
-        "showDate": true,
-        "quote": "Small steps every day."
-      }
-    }
-  ]
-}
-```
+| `type` | `config` Keys & Allowed Values |
+| :--- | :--- |
+| `clock` | `use24Hour` (bool), `showDate` (bool), `quote` (string, max 500) |
+| `weather` | `city` (string, e.g. `"Bengaluru"`), `unit` (`"C"` or `"F"`) — powered by Open-Meteo + Room cache |
+| `battery` | `showPercentage` (bool), `showChargingStatus` (bool), `showTemperature` (bool) |
+| `app_shortcuts` | `packages` (comma-separated Android package names, max `4`, e.g. `"com.whatsapp,com.android.chrome"`) |
+| `greeting` | `name` (string), `message` (string), `assetId` (optional key in `assets` for photo) |
+| `photos` | `assetId` (key in `assets`), `caption` (string) |
+| `notes` | `title` (string), `body` (string, max 500) |
+| `todo` | `title` (string), `items` (newline-separated items, max 500) |
+| `music` | `showAlbumArt` (bool), `showControls` (bool) |
+| `calendar` | `maxEvents` (int), `showTime` (bool) |
+| `step_count` | `dailyGoal` (int/string, e.g. `"8000"`) |
 
-- `layout`: `"row"` (side-by-side), `"column"` (stacked), or `"grid"` (1 large + 2 small).
-- `modules`: Array of **1 to 3** module objects:
-  - `id`: Unique string within the widget (max 80 chars).
-  - `type`: One of the 10 supported module types below.
-  - `weight`: Positive number `0.25..4.0` (relative size).
-  - `tapAction`: Optional tap behavior (`{ "type": "open_module_app" }`).
-  - `config`: Key-value map of strings/booleans/numbers for that module.
-
-### Supported Fusion Module Types & Config Keys
-
-| `type` | Permission Needed | Supported `config` Keys |
-| :--- | :--- | :--- |
-| `clock` | None | `use24Hour` (bool), `showDate` (bool), `quote` (string, optional quote text) |
-| `weather` | Optional `COARSE_LOCATION` (only if `useLocation=true`) | `city` (string), `unit` (`"C"` or `"F"`), `useLocation` (bool) |
-| `battery` | None | `showPercentage` (bool), `showChargingStatus` (bool), `showTemperature` (bool) |
-| `music` | Optional Notification Access (when enabled) | `showAlbumArt` (bool), `showControls` (bool) |
-| `calendar` | `READ_CALENDAR` (only when added) | `maxEvents` (1..3), `showTime` (bool) |
-| `app_shortcuts` | None | `packages` (comma-separated Android package names, max 4) |
-| `notes` | None | `title` (string), `body` (string, max 500 chars) |
-| `todo` | None | `title` (string), `items` (newline-separated items, max 500 chars) |
-| `photos` | None (uses Photo Picker) | `assetId` (string referencing `assets`), `caption` (string) |
-| `step_count` | `ACTIVITY_RECOGNITION` (Android 10+, only when added) | `dailyGoal` (int, default `8000`) |
+`tapAction` (optional on modules & layers):
+- `type`: `"none"`, `"open_module_app"`, `"open_app_package"`, `"open_widgetverse"`
+- `packageName`: required valid Android package name when `type == "open_app_package"`
 
 ---
 
-## 5. Free-Form Widgets (`freeform`)
+## 5. Free-Form Layers (`freeform.layers[]`)
 
-A free-form widget renders **1 to 50** positioned layers on a normalized canvas (`0.0` to `1.0` coordinates, so it scales cleanly to any widget size).
+Allowed `type` values: `"text"`, `"shape"`, `"image"`, `"icon"`, `"progress_bar"`
 
-```json
-"freeform": {
-  "canvasWidth": 400,
-  "canvasHeight": 200,
-  "layers": [
-    {
-      "id": "layer-1",
-      "type": "shape",
-      "x": 0.04,
-      "y": 0.08,
-      "width": 0.92,
-      "height": 0.84,
-      "rotation": 0,
-      "opacity": 1.0,
-      "zIndex": 0,
-      "groupId": null,
-      "shapeType": "rounded_rect",
-      "fillColor": "#1E293B",
-      "strokeColor": "#38BDF8",
-      "strokeWidthDp": 2,
-      "cornerRadiusDp": 20
-    },
-    {
-      "id": "layer-2",
-      "type": "text",
-      "x": 0.10,
-      "y": 0.25,
-      "width": 0.80,
-      "height": 0.50,
-      "text": "Stay focused.",
-      "fontSizeSp": 20,
-      "fontWeight": "bold",
-      "textAlign": "center",
-      "color": "#F8FAFC"
-    }
-  ]
-}
-```
+Common fields: `id` (unique string), `type`, `x`, `y` (`0.0..1.0`), `width`, `height` (`0.02..1.0`), `rotation` (`-360..360`), `opacity` (`0..1`), `zIndex` (`0..1000`), `groupId` (nullable string), `locked` (bool), `hidden` (bool), `tapAction`.
 
-### Supported `layer.type` Values
-
+Type-specific fields:
 - `"text"`: `text`, `fontSizeSp` (`8..96`), `fontWeight` (`"normal"`, `"medium"`, `"bold"`), `textAlign` (`"start"`, `"center"`, `"end"`), `color`
 - `"shape"`: `shapeType` (`"rect"`, `"rounded_rect"`, `"circle"`, `"pill"`), `fillColor`, `strokeColor`, `strokeWidthDp`, `cornerRadiusDp`
-- `"image"`: `assetId` (must exist in `assets`), `scaleType` (`"crop"`, `"fit"`), `cornerRadiusDp`
+- `"image"`: `assetId` (must exist in `assets`), `scaleType`, `cornerRadiusDp`
 - `"icon"`: `iconName` (`"clock"`, `"battery"`, `"music"`, `"weather"`, `"calendar"`, `"note"`, `"check"`, `"bolt"`, `"heart"`, `"star"`), `color`
 - `"progress_bar"`: `progress` (`0.0..1.0`), `trackColor`, `indicatorColor`, `cornerRadiusDp`
-
-### Common Layer Fields
-
-- `id` (string, required), `type` (string, required)
-- `x`, `y` (`0.0..1.0`), `width`, `height` (`0.02..1.0`)
-- `rotation` (`-360.0..360.0`), `opacity` (`0.0..1.0`), `zIndex` (`0..1000`)
-- `groupId` (optional string), `locked` (bool), `hidden` (bool)
-- `tapAction`: `{ "type": "none" | "open_widgetverse" | "open_app_package", "packageName": "optional.pkg" }`
-
----
-
-## 6. Embedded Images (`assets`)
-
-To keep a widget design in **one portable `.wvjson` file**, images are stored in `assets`:
-
-```json
-"assets": {
-  "hero-photo": {
-    "mimeType": "image/png",
-    "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB..."
-  }
-}
-```
-
-- `mimeType` must be `"image/png"`, `"image/jpeg"`, or `"image/webp"`.
-- `dataBase64` must be valid Base64 (no `data:...;base64,` prefix required, though stripped if standard) and decode to **≤ 512 KB**.
-- Total number of entries in `assets` must be **≤ 10**.

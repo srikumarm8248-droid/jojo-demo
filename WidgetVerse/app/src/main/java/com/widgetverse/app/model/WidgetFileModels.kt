@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object WidgetLimits {
     const val SUPPORTED_FORMAT_VERSION = 1
     const val MAX_FILE_BYTES = 2 * 1024 * 1024 // 2 MB
+    const val MAX_WIDGETS_PER_FILE = 10
     const val MAX_NAME_LENGTH = 80
     const val MAX_DESCRIPTION_LENGTH = 240
     const val MAX_TEXT_LENGTH = 500
@@ -15,6 +16,7 @@ object WidgetLimits {
     const val MAX_FREEFORM_LAYERS = 50
     const val MAX_ASSETS = 10
     const val MAX_ASSET_DECODED_BYTES = 512 * 1024 // 512 KB
+    const val MAX_SHORTCUT_PACKAGES = 4
 
     val ALLOWED_KINDS = setOf("fusion", "freeform")
     val ALLOWED_STYLE_PACKS = setOf("match_phone", "minimal", "glass", "neon", "amoled", "retro")
@@ -26,11 +28,13 @@ object WidgetLimits {
         "music",
         "calendar",
         "app_shortcuts",
+        "greeting",
         "notes",
         "todo",
         "photos",
         "step_count"
     )
+    val ALLOWED_WEATHER_UNITS = setOf("C", "F")
     val ALLOWED_LAYER_TYPES = setOf("text", "shape", "image", "icon", "progress_bar")
     val ALLOWED_SHAPE_TYPES = setOf("rect", "rounded_rect", "circle", "pill")
     val ALLOWED_TAP_ACTION_TYPES = setOf("none", "open_module_app", "open_app_package", "open_widgetverse")
@@ -43,9 +47,31 @@ object WidgetLimits {
     )
 }
 
+/**
+ * Top-level .wvjson file. Supports:
+ * 1) Legacy single-widget format (`name`, `kind`, `size`, `style`, `fusion`/`freeform`)
+ * 2) Multi-widget bundle format (`widgets: [...]` with shared `assets`)
+ */
+@Serializable
+data class WidgetFileBundle(
+    val formatVersion: Int,
+    val bundleName: String? = null,
+    val widgets: List<WidgetFileDocument>? = null,
+    // Single-widget fields (kept for full backward compatibility)
+    val id: String? = null,
+    val name: String? = null,
+    val description: String? = null,
+    val kind: String? = null,
+    val size: WidgetSize? = null,
+    val style: WidgetStyle? = null,
+    val fusion: FusionConfig? = null,
+    val freeform: FreeformConfig? = null,
+    val assets: Map<String, EmbeddedAsset> = emptyMap()
+)
+
 @Serializable
 data class WidgetFileDocument(
-    val formatVersion: Int,
+    val formatVersion: Int = WidgetLimits.SUPPORTED_FORMAT_VERSION,
     val id: String? = null,
     val name: String,
     val description: String? = null,

@@ -32,10 +32,24 @@ data class PlacedWidgetEntity(
     val updatedAtMillis: Long
 )
 
+@Entity(tableName = "weather_cache")
+data class WeatherCacheEntity(
+    @PrimaryKey val cacheKey: String, // e.g. "bengaluru|C"
+    val city: String,
+    val unit: String,
+    val temperature: Double,
+    val weatherCode: Int,
+    val conditionText: String,
+    val updatedAtMillis: Long
+)
+
 @Dao
 interface WidgetDao {
     @Query("SELECT * FROM widget_designs ORDER BY updatedAtMillis DESC")
     fun observeAllDesigns(): Flow<List<WidgetDesignEntity>>
+
+    @Query("SELECT * FROM widget_designs")
+    suspend fun getAllDesignsOnce(): List<WidgetDesignEntity>
 
     @Query("SELECT * FROM widget_designs ORDER BY updatedAtMillis DESC LIMIT 1")
     suspend fun getLatestDesign(): WidgetDesignEntity?
@@ -54,11 +68,17 @@ interface WidgetDao {
 
     @Query("SELECT designId FROM placed_widgets WHERE appWidgetId = :appWidgetId LIMIT 1")
     suspend fun getDesignIdForAppWidget(appWidgetId: Int): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWeather(weather: WeatherCacheEntity)
+
+    @Query("SELECT * FROM weather_cache WHERE cacheKey = :cacheKey LIMIT 1")
+    suspend fun getWeather(cacheKey: String): WeatherCacheEntity?
 }
 
 @Database(
-    entities = [WidgetDesignEntity::class, PlacedWidgetEntity::class],
-    version = 1,
+    entities = [WidgetDesignEntity::class, PlacedWidgetEntity::class, WeatherCacheEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class WidgetDatabase : RoomDatabase() {
@@ -74,7 +94,10 @@ abstract class WidgetDatabase : RoomDatabase() {
                     context.applicationContext,
                     WidgetDatabase::class.java,
                     "widgetverse.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

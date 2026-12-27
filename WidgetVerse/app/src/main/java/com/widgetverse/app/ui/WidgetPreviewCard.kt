@@ -19,17 +19,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,7 @@ import com.widgetverse.app.model.WidgetFileDocument
 import kotlinx.serialization.json.booleanOrNull
 import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -107,7 +110,7 @@ fun WidgetPreviewCard(
                                 .background(surfaceColor)
                                 .padding(10.dp)
                         ) {
-                            FusionModulePreview(module, accentColor, textColor, secondaryText)
+                            FusionModulePreview(document, module, accentColor, textColor, secondaryText)
                         }
                     }
                 }
@@ -125,24 +128,31 @@ fun WidgetPreviewCard(
                                 .background(surfaceColor)
                                 .padding(10.dp)
                         ) {
-                            FusionModulePreview(module, accentColor, textColor, secondaryText)
+                            FusionModulePreview(document, module, accentColor, textColor, secondaryText)
                         }
                     }
                 }
             }
         } else {
-            FreeformPreviewCanvas(document = document, surfaceColor = surfaceColor, accentColor = accentColor, textColor = textColor)
+            FreeformPreviewCanvas(
+                document = document,
+                surfaceColor = surfaceColor,
+                accentColor = accentColor,
+                textColor = textColor
+            )
         }
     }
 }
 
 @Composable
 private fun FusionModulePreview(
+    document: WidgetFileDocument,
     module: FusionModule,
     accent: Color,
     textPrimary: Color,
     textSecondary: Color
 ) {
+    val context = LocalContext.current
     when (module.type) {
         "clock" -> {
             val use24 = module.config["use24Hour"]?.booleanOrNull ?: false
@@ -182,6 +192,23 @@ private fun FusionModulePreview(
             }
         }
 
+        "weather" -> {
+            val city = module.config["city"]?.content?.ifBlank { "Bengaluru" } ?: "Bengaluru"
+            val unit = module.config["unit"]?.content?.ifBlank { "C" } ?: "C"
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.WbSunny, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(city.uppercase(Locale.getDefault()), color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Text("24°$unit", color = textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Open-Meteo live", color = textSecondary, fontSize = 10.sp, maxLines = 1)
+            }
+        }
+
         "battery" -> {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -199,6 +226,94 @@ private fun FusionModulePreview(
                 }
                 Text("88%", color = textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("Charging", color = textSecondary, fontSize = 11.sp)
+            }
+        }
+
+        "app_shortcuts" -> {
+            val pkgs = module.config["packages"]?.content.orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(4)
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("SHORTCUTS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                pkgs.forEach { pkg ->
+                    val label = remember(pkg) {
+                        try {
+                            val pm = context.packageManager
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        } catch (_: Exception) {
+                            pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                        }
+                    }
+                    Text("▸ $label", color = textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        "greeting" -> {
+            val name = module.config["name"]?.content.orEmpty()
+            val message = module.config["message"]?.content.orEmpty()
+            val assetId = module.config["assetId"]?.content.orEmpty()
+            val photoBmp = remember(assetId, document.assets) { decodeAssetImageBitmap(document, assetId) }
+            val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+            val base = when (hour) {
+                in 5..11 -> "Good morning"
+                in 12..16 -> "Good afternoon"
+                in 17..20 -> "Good evening"
+                else -> "Good night"
+            }
+            val title = if (name.isBlank()) base else "$base, $name"
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (photoBmp != null) {
+                    Image(
+                        bitmap = photoBmp,
+                        contentDescription = "Greeting photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(40.dp).clip(CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                    if (message.isNotBlank()) {
+                        Text(message, color = textSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        "photos" -> {
+            val assetId = module.config["assetId"]?.content.orEmpty()
+            val caption = module.config["caption"]?.content.orEmpty()
+            val photoBmp = remember(assetId, document.assets) { decodeAssetImageBitmap(document, assetId) }
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                if (photoBmp != null) {
+                    Image(
+                        bitmap = photoBmp,
+                        contentDescription = caption,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    )
+                } else {
+                    Text("Photo slot", color = textSecondary, fontSize = 11.sp)
+                }
+                if (caption.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(caption, color = textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
 
@@ -232,32 +347,40 @@ private fun FusionModulePreview(
             }
         }
 
-        else -> {
-            val icon = when (module.type) {
-                "weather" -> Icons.Default.WbSunny
-                "music" -> Icons.Default.MusicNote
-                "calendar" -> Icons.Default.Schedule
-                "step_count" -> Icons.Default.CheckCircle
-                else -> Icons.Default.Star
+        "music" -> {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text("Music", color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.Start
-            ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = module.type.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                    color = textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+        }
+
+        "calendar" -> {
+            val today = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date()) }
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.Schedule, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text(today, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        "step_count" -> {
+            val goal = module.config["dailyGoal"]?.content ?: "8000"
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.DirectionsWalk, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text("Goal: $goal", color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
+
+private fun decodeAssetImageBitmap(document: WidgetFileDocument, assetId: String) =
+    document.assets[assetId]?.let {
+        try {
+            val bytes = Base64.getDecoder().decode(it.dataBase64.trim())
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
 
 @Composable
 private fun FreeformPreviewCanvas(
@@ -338,16 +461,8 @@ private fun FreeformLayerPreview(
         }
 
         "image" -> {
-            val asset = layer.assetId?.let { document.assets[it] }
-            val imageBitmap = remember(layer.assetId, asset?.dataBase64) {
-                asset?.let {
-                    try {
-                        val bytes = Base64.getDecoder().decode(it.dataBase64.trim())
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
+            val imageBitmap = remember(layer.assetId, document.assets) {
+                layer.assetId?.let { decodeAssetImageBitmap(document, it) }
             }
             if (imageBitmap != null) {
                 Image(
