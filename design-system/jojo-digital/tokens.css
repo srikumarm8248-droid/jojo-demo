@@ -1,0 +1,34 @@
+/* Design Tokens - JOJO Digital (Dark Charcoal + Violet-to-Orange Editorial) */
+
+:root {
+  /* Base & Surfaces */
+  --color-background: #0B0B0F;
+  --color-surface: #13131A;
+  --color-card: rgba(255, 255, 255, 0.045);
+  --color-card-hover: rgba(255, 255, 255, 0.08);
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.22);
+
+  /* Text */
+  --color-foreground: #F5F5F7;
+  --color-muted-foreground: #B4B4C0;
+
+  /* Brand & Gradient Accents */
+  --color-primary: #8B5CF6;
+  --color-secondary: #EC4899;
+  --color-accent: #F97316;
+  --gradient-accent: linear-gradient(135deg, #8B5CF6 0%, #EC4899 52%, #F97316 100%);
+  --gradient-accent-surface: linear-gradient(135deg, #6D28D9 0%, #BE185D 52%, #C2410C 100%);
+  --gradient-accent-soft: linear-gradient(135deg, rgba(139, 92, 246, 0.28) 0%, rgba(249, 115, 22, 0.22) 100%);
+
+  /* Focus */
+  --color-ring: #F97316;
+
+  /* Typography (One modern sans font) */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Radii */
+  --radius-pill: 9999px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+}
